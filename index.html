@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>化学元素記号クイズ (H-Sn)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: linear-gradient(135deg, #0e7490 0%, #1e1b4b 50%, #6d28d9 100%); min-height: 100vh; }
+  .glow-cyan { text-shadow: 0 0 20px rgba(34,211,238,0.55); }
+  .choice { transition: all 0.18s ease; }
+  .choice:hover:not(:disabled) { transform: translateY(-3px) scale(1.02); box-shadow: 0 8px 24px rgba(139,92,246,0.4); }
+  .choice.correct { background: linear-gradient(135deg,#10b981,#059669); animation: pop 0.4s; }
+  .choice.wrong { background: linear-gradient(135deg,#ef4444,#b91c1c); animation: shake 0.4s; }
+  .choice.disabled { opacity: 0.5; }
+  @keyframes pop { 0%{transform:scale(0.9);} 60%{transform:scale(1.08);} 100%{transform:scale(1);} }
+  @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-6px);} 75%{transform:translateX(6px);} }
+  .symbol-card { background: linear-gradient(135deg, var(--c1,#22d3ee), var(--c2,#8b5cf6)); }
+  .ring-pulse { animation: ring 2s infinite; }
+  @keyframes ring { 0%,100%{box-shadow:0 0 0 0 rgba(34,211,238,0.5);} 50%{box-shadow:0 0 0 16px rgba(34,211,238,0);} }
+  .gradient-text { background: linear-gradient(90deg, #22d3ee, #a78bfa, #f0abfc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+</style>
+</head>
+<body class="text-white font-sans">
+<main class="max-w-xl mx-auto p-6">
+  <header class="text-center mb-5">
+    <h1 class="text-4xl font-extrabold mb-1 gradient-text">化学元素記号クイズ</h1>
+    <p class="text-sm text-cyan-200">原子番号 1〜50 (H 〜 Sn) を 4 択で</p>
+  </header>
+
+  <section id="startView" class="bg-slate-900/70 backdrop-blur rounded-2xl p-6 border-2 border-cyan-500/40 shadow-2xl">
+    <p class="text-cyan-100 text-sm mb-4">10 問の 4 択。族で色分け（s=赤・p=緑・d=紫・希ガス=橙・他=シアン）</p>
+    <div class="grid grid-cols-2 gap-3 mb-5">
+      <label class="bg-cyan-900/60 rounded-lg p-3 border border-cyan-500/40 cursor-pointer">
+        <input type="radio" name="mode" value="sym2name" checked class="mr-2 accent-cyan-400"> 記号 → 元素名
+      </label>
+      <label class="bg-violet-900/60 rounded-lg p-3 border border-violet-500/40 cursor-pointer">
+        <input type="radio" name="mode" value="name2sym" class="mr-2 accent-violet-400"> 元素名 → 記号
+      </label>
+    </div>
+    <button id="startBtn" class="w-full bg-gradient-to-r from-cyan-500 via-violet-500 to-fuchsia-500 text-white text-lg font-bold py-3 rounded-xl shadow-lg ring-pulse">スタート</button>
+    <p class="text-center text-sm mt-4 text-cyan-200">★ ベスト正答率: <span id="bestRate" class="font-mono text-amber-300">-</span></p>
+  </section>
+
+  <section id="quizView" class="hidden">
+    <div class="bg-slate-900/70 backdrop-blur rounded-2xl p-5 border-2 border-violet-500/40 shadow-2xl">
+      <div class="flex justify-between text-sm mb-3 text-cyan-200">
+        <span>Q<span id="qNum">1</span> / 10</span>
+        <span>✔<span id="correct" class="text-emerald-300 font-bold">0</span> ✗<span id="wrong" class="text-rose-300 font-bold">0</span></span>
+      </div>
+      <div class="flex justify-center mb-5">
+        <div id="symCard" class="symbol-card w-32 h-32 rounded-2xl flex flex-col items-center justify-center shadow-2xl border-2 border-white/30">
+          <div id="atomic" class="text-xs text-white/80">--</div>
+          <div id="qText" class="text-5xl font-extrabold text-white glow-cyan">-</div>
+          <div id="groupLabel" class="text-xs text-white/80">-</div>
+        </div>
+      </div>
+      <div id="choices" class="grid grid-cols-2 gap-3 mb-3"></div>
+      <div id="feedback" class="text-center font-bold min-h-[1.6rem] mb-3" aria-live="polite"></div>
+      <button id="nextBtn" class="hidden w-full bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white font-bold py-3 rounded-xl shadow-lg">次 →</button>
+    </div>
+  </section>
+
+  <section id="resultView" class="hidden bg-slate-900/70 backdrop-blur rounded-2xl p-6 border-2 border-amber-500/40 shadow-2xl text-center">
+    <h2 class="text-2xl font-bold gradient-text mb-3">結果</h2>
+    <div class="text-6xl font-extrabold mb-2 gradient-text" id="rFinal">0/10</div>
+    <p class="text-cyan-200 mb-5">正答率: <span id="rRate" class="font-mono font-bold text-amber-300">0%</span></p>
+    <button id="againBtn" class="w-full bg-gradient-to-r from-cyan-500 to-violet-500 text-white font-bold py-3 rounded-xl shadow-lg">もう一度</button>
+  </section>
+</main>
+
+<script>
+"use strict";
+// 周期表 1-50 [原子番号, 記号, 元素名, グループ種別]
+// グループ種別: s=アルカリ/アルカリ土類 p=p-block d=遷移金属 n=希ガス h=水素他
+const ELS = [
+  [1,"H","水素","h"],[2,"He","ヘリウム","n"],[3,"Li","リチウム","s"],[4,"Be","ベリリウム","s"],
+  [5,"B","ホウ素","p"],[6,"C","炭素","p"],[7,"N","窒素","p"],[8,"O","酸素","p"],[9,"F","フッ素","p"],[10,"Ne","ネオン","n"],
+  [11,"Na","ナトリウム","s"],[12,"Mg","マグネシウム","s"],[13,"Al","アルミニウム","p"],[14,"Si","ケイ素","p"],
+  [15,"P","リン","p"],[16,"S","硫黄","p"],[17,"Cl","塩素","p"],[18,"Ar","アルゴン","n"],
+  [19,"K","カリウム","s"],[20,"Ca","カルシウム","s"],[21,"Sc","スカンジウム","d"],[22,"Ti","チタン","d"],
+  [23,"V","バナジウム","d"],[24,"Cr","クロム","d"],[25,"Mn","マンガン","d"],[26,"Fe","鉄","d"],
+  [27,"Co","コバルト","d"],[28,"Ni","ニッケル","d"],[29,"Cu","銅","d"],[30,"Zn","亜鉛","d"],
+  [31,"Ga","ガリウム","p"],[32,"Ge","ゲルマニウム","p"],[33,"As","ヒ素","p"],[34,"Se","セレン","p"],
+  [35,"Br","臭素","p"],[36,"Kr","クリプトン","n"],[37,"Rb","ルビジウム","s"],[38,"Sr","ストロンチウム","s"],
+  [39,"Y","イットリウム","d"],[40,"Zr","ジルコニウム","d"],[41,"Nb","ニオブ","d"],[42,"Mo","モリブデン","d"],
+  [43,"Tc","テクネチウム","d"],[44,"Ru","ルテニウム","d"],[45,"Rh","ロジウム","d"],[46,"Pd","パラジウム","d"],
+  [47,"Ag","銀","d"],[48,"Cd","カドミウム","d"],[49,"In","インジウム","p"],[50,"Sn","スズ","p"]
+];
+
+const COLOR = {
+  s: ["#ef4444","#f97316"],
+  p: ["#10b981","#34d399"],
+  d: ["#8b5cf6","#a78bfa"],
+  n: ["#f59e0b","#fbbf24"],
+  h: ["#22d3ee","#67e8f9"],
+};
+const GROUP_LABEL = {s:"s-block",p:"p-block",d:"d-block",n:"希ガス",h:"H"};
+
+const KEY_BEST="chem-symbol-quiz:bestRate";
+const TOTAL=10;
+let mode="sym2name", quiz=[], idx=0, correct=0, wrong=0, answered=false;
+
+function shuffle(a){ return a.slice().sort(()=>Math.random()-0.5); }
+function pickOthers(targetIdx,n){
+  const pool=ELS.map((_,i)=>i).filter(i=>i!==targetIdx);
+  return shuffle(pool).slice(0,n);
+}
+
+function showBest(){
+  const v=localStorage.getItem(KEY_BEST);
+  document.getElementById("bestRate").textContent=v?`${v}%`:"-";
+}
+
+function start(){
+  mode=document.querySelector('input[name="mode"]:checked').value;
+  quiz=shuffle([...Array(ELS.length).keys()]).slice(0,TOTAL);
+  idx=0; correct=0; wrong=0;
+  document.getElementById("startView").classList.add("hidden");
+  document.getElementById("resultView").classList.add("hidden");
+  document.getElementById("quizView").classList.remove("hidden");
+  renderQ();
+}
+
+function renderQ(){
+  answered=false;
+  const eIdx=quiz[idx];
+  const el=ELS[eIdx];
+  const card=document.getElementById("symCard");
+  const [c1,c2]=COLOR[el[3]];
+  card.style.setProperty("--c1",c1);
+  card.style.setProperty("--c2",c2);
+  document.getElementById("atomic").textContent=el[0];
+  document.getElementById("groupLabel").textContent=GROUP_LABEL[el[3]];
+  if(mode==="sym2name"){
+    document.getElementById("qText").textContent=el[1];
+  } else {
+    document.getElementById("qText").textContent="?";
+    document.getElementById("groupLabel").textContent=el[2];
+  }
+  const correctAns = mode==="sym2name" ? el[2] : el[1];
+  const others = pickOthers(eIdx,3).map(i=>mode==="sym2name"?ELS[i][2]:ELS[i][1]);
+  const choices = shuffle([correctAns,...others]);
+  const ch=document.getElementById("choices");
+  ch.innerHTML="";
+  choices.forEach(c=>{
+    const b=document.createElement("button");
+    b.className="choice bg-slate-800 border border-violet-500/40 text-white py-3 rounded-lg font-bold shadow";
+    b.textContent=c;
+    b.addEventListener("click",()=>answer(b,c,correctAns));
+    ch.appendChild(b);
+  });
+  document.getElementById("qNum").textContent=idx+1;
+  document.getElementById("correct").textContent=correct;
+  document.getElementById("wrong").textContent=wrong;
+  document.getElementById("feedback").textContent="";
+  document.getElementById("nextBtn").classList.add("hidden");
+}
+
+function answer(btn,picked,correctAns){
+  if(answered) return;
+  answered=true;
+  document.querySelectorAll(".choice").forEach(b=>b.classList.add("disabled"));
+  const fb=document.getElementById("feedback");
+  if(picked===correctAns){
+    btn.classList.add("correct");
+    correct++;
+    fb.innerHTML='<span class="text-emerald-300">⭕ 正解！</span>';
+  } else {
+    btn.classList.add("wrong");
+    document.querySelectorAll(".choice").forEach(b=>{ if(b.textContent===correctAns) b.classList.add("correct"); });
+    wrong++;
+    fb.innerHTML=`<span class="text-rose-300">❌ 正解: <b>${correctAns}</b></span>`;
+  }
+  document.getElementById("correct").textContent=correct;
+  document.getElementById("wrong").textContent=wrong;
+  document.getElementById("nextBtn").classList.remove("hidden");
+}
+
+function next(){
+  idx++;
+  if(idx>=TOTAL) finish();
+  else renderQ();
+}
+
+function finish(){
+  document.getElementById("quizView").classList.add("hidden");
+  document.getElementById("resultView").classList.remove("hidden");
+  const rate=Math.round((correct/TOTAL)*100);
+  document.getElementById("rFinal").textContent=`${correct}/${TOTAL}`;
+  document.getElementById("rRate").textContent=`${rate}%`;
+  const prev=parseInt(localStorage.getItem(KEY_BEST)||"0",10);
+  if(rate>prev) localStorage.setItem(KEY_BEST,String(rate));
+}
+
+document.getElementById("startBtn").addEventListener("click",start);
+document.getElementById("nextBtn").addEventListener("click",next);
+document.getElementById("againBtn").addEventListener("click",()=>{
+  document.getElementById("resultView").classList.add("hidden");
+  document.getElementById("startView").classList.remove("hidden");
+  showBest();
+});
+
+showBest();
+</script>
+</body>
+</html>
